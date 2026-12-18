@@ -356,7 +356,11 @@
     carregarProjetosControle();
     if (editarPendente) { const k = editarPendente; editarPendente = ''; setTimeout(() => editarIssue(k), 0); }
     if (clonarPendente) { const k = clonarPendente; clonarPendente = ''; setTimeout(() => clonarIssue(k), 0); }
-    $('selProjeto').addEventListener('change', () => aplicarProjeto(PROJETOS[$('selProjeto').value]));
+    $('selProjeto').addEventListener('change', () => {
+      const p = PROJETOS[$('selProjeto').value];
+      aplicarProjeto(p);
+      if (p && !p.meuTime) mostrar(`👥 Projeto de outro time (${escHtml(p.time || '—')}${p.solicitante ? ', TL ' + escHtml(p.solicitante) : ''}). A agenda fica no <b>seu</b> Controle e consome o orçamento desse projeto.`, 'info');
+    });
     $('codigoProjeto').addEventListener('change', () => {
       const p = Object.values(PROJETOS).find(x => x.codigo === $('codigoProjeto').value.trim().toUpperCase());
       if (p) aplicarProjeto(p, true);
@@ -389,9 +393,12 @@
       PROJETOS = {};
       const comCodigo = r.projetos.filter(p => p.codigo), pendentes = r.projetos.filter(p => !p.codigo);
       comCodigo.forEach(p => PROJETOS[p.codigo] = p);
+      const meus = comCodigo.filter(p => p.meuTime), outros = comCodigo.filter(p => !p.meuTime);
+      const opt = p => `<option value="${escHtml(p.codigo)}">${escHtml(p.codigo)} · ${escHtml(p.nome)}${p.squad ? ' · ' + escHtml(p.squad) : ''}` +
+        `${!p.meuTime ? ' · 👥 ' + escHtml(p.time || 'outro time') + (p.solicitante ? ' (' + escHtml(p.solicitante) + ')' : '') : ''}</option>`;
       $('selProjeto').innerHTML = '<option value="">— selecione um projeto —</option>' +
-        (comCodigo.length ? '<optgroup label="Com código PSA">' + comCodigo.map(p =>
-          `<option value="${escHtml(p.codigo)}">${escHtml(p.codigo)} · ${escHtml(p.nome)}${p.squad ? ' · ' + escHtml(p.squad) : ''}</option>`).join('') + '</optgroup>' : '') +
+        (meus.length ? '<optgroup label="Projetos do meu time (com código PSA)">' + meus.map(opt).join('') + '</optgroup>' : '') +
+        (outros.length ? '<optgroup label="👥 Projetos de outros times / TLs">' + outros.map(opt).join('') + '</optgroup>' : '') +
         (pendentes.length ? '<optgroup label="⏳ Aguardando código PSA (ainda não dá para agendar)">' + pendentes.map(p =>
           `<option disabled>${escHtml(p.nome)} · ${escHtml(p.issue)} · ${escHtml(p.status || '')}</option>`).join('') + '</optgroup>' : '');
       $('dlCodigos').innerHTML = comCodigo.map(p => `<option value="${escHtml(p.codigo)}">${escHtml(p.nome)}</option>`).join('');
@@ -400,7 +407,8 @@
       const atual = $('codigoProjeto').value.trim().toUpperCase();
       if (PROJETOS[atual]) $('selProjeto').value = atual;
       $('dicaProjeto').textContent = comCodigo.length
-        ? `${comCodigo.length} projeto(s) com código PSA no Controle` + (pendentes.length ? ` · ${pendentes.length} aguardando código` : '') + '. Também dá para digitar nos campos abaixo.'
+        ? `${meus.length} projeto(s) do seu time e ${outros.length} de outros times com código PSA` + (pendentes.length ? ` · ${pendentes.length} aguardando código` : '') +
+          '. Projeto de outro TL que não está no Controle: digite o código e o nome nos campos abaixo.'
         : 'Nenhum projeto com código PSA no Controle ainda. Atualize o Controle (🔄) ou digite o código abaixo.';
       if (manual) mostrar('Lista de projetos atualizada.', 'ok');
     }).withFailureHandler(e => {

@@ -376,9 +376,10 @@ function listarProjetosParaAgenda() {
   const aba = abaControle_();
   if (aba.getLastRow() < 2) return res;
 
+  // Todos os times: a agenda pode ser aberta sobre o projeto de outro TL (fica marcado como "outro time")
   const esc = escopoTime_('');
-  const dados = aba.getRange(2, 1, aba.getLastRow() - 1, COLS_CT.length).getDisplayValues()
-    .filter(l => esc.filtro(String(l[C_CT['Time'] - 1] || '').trim()));
+  const meuTime = String(esc.perfil.time || '').trim().toLowerCase();
+  const dados = aba.getRange(2, 1, aba.getLastRow() - 1, COLS_CT.length).getDisplayValues();
   const g = (l, c) => String(l[C_CT[c] - 1] || '').trim();
   const cancelada = l => g(l, 'Status Controle') === 'Cancelado' || /cancel/i.test(g(l, 'Status Jira'));
   const porCodigo = {}, pendentes = [], squads = {};
@@ -386,15 +387,17 @@ function listarProjetosParaAgenda() {
   dados.forEach(l => {
     if (!g(l, 'Issue') || cancelada(l)) return;
     const squad = g(l, 'Squad');
-    if (squad) squads[squad.toLowerCase()] = squads[squad.toLowerCase()] || squad;
+    if (squad) squads[squad.toLowerCase()] = squads[squad.toLowerCase()] || squad;   // squads de todos os times
     const codigo = g(l, 'Código Projeto (PSA)').toUpperCase();
+    const time = g(l, 'Time');
     const item = { codigo: codigo, nome: g(l, 'Projeto'), squad: squad, issue: g(l, 'Issue'),
-      tipo: g(l, 'Tipo'), status: g(l, 'Status Controle') };
+      tipo: g(l, 'Tipo'), status: g(l, 'Status Controle'), time: time, solicitante: g(l, 'Solicitante'),
+      meuTime: !meuTime || !time || time.toLowerCase() === meuTime };
     if (codigo) {
       // Projeto Interno tem prioridade sobre Agendas do mesmo código (nome e squad "oficiais")
       const atual = porCodigo[codigo];
       if (!atual || (atual.tipo !== 'Projeto Interno' && item.tipo === 'Projeto Interno')) porCodigo[codigo] = item;
-    } else if (item.tipo === 'Projeto Interno') {
+    } else if (item.tipo === 'Projeto Interno' && item.meuTime) {
       pendentes.push(item);
     }
   });
