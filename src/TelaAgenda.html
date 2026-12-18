@@ -136,6 +136,11 @@
     <label for="selProjeto">📂 Projeto do Controle</label>
     <select id="selProjeto"><option value="">— carregando projetos… —</option></select>
     <button class="secundario mini" onclick="carregarProjetosControle(true)" title="Recarregar a lista">↻</button>
+    <div style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap">
+      <b style="font-size:12px">🔎 Ou busque pela issue do projeto (ex.: de outro TL):</b>
+      <input id="issueProjeto" placeholder="CIBKPRTH-16191" style="width:170px;text-transform:uppercase" onkeydown="if(event.key==='Enter')buscarProjetoPorIssue()">
+      <button class="secundario mini" onclick="buscarProjetoPorIssue()">Buscar no Jira</button>
+    </div>
     <div class="dica" id="dicaProjeto">Escolha um projeto para preencher Código, Nome do Projeto e Squad. Ou digite nos campos abaixo.</div>
   </div>
   <datalist id="dlCodigos"></datalist><datalist id="dlNomes"></datalist><datalist id="dlSquads"></datalist>
@@ -862,6 +867,27 @@
       carregarListaRascunhos(rascunhoId);
     }).withFailureHandler(e => { mostrar('❌ ' + escHtml(e.message), 'erro'); $('btnPrevia').disabled = false; $('btnCriar').disabled = false; })
       .atualizarIssueAgenda(coletar(), issueEditando, $('motivoEdicao').value);
+  }
+
+  // ---------- projeto pela chave da issue (outro TL / fora do Controle) ----------
+  function buscarProjetoPorIssue() {
+    const k = $('issueProjeto').value.trim();
+    if (!k) return;
+    mostrar('🔎 Lendo ' + escHtml(k.toUpperCase()) + ' no Jira…', 'info');
+    google.script.run.withSuccessHandler(p => {
+      if (p.codigo && !PROJETOS[p.codigo]) PROJETOS[p.codigo] = { codigo: p.codigo, nome: p.nome, squad: p.squad, meuTime: false };
+      if (p.codigo) {
+        if (![...$('selProjeto').options].some(o => o.value === p.codigo)) {
+          $('selProjeto').insertAdjacentHTML('beforeend', `<option value="${escHtml(p.codigo)}">${escHtml(p.codigo)} · ${escHtml(p.nome)} · 🔎 ${escHtml(p.issue)}</option>`);
+        }
+      }
+      aplicarProjeto({ codigo: p.codigo, nome: p.nome, squad: p.squad });
+      if (!p.codigo) $('selProjeto').value = '';
+      if (p.importado) setTimeout(() => carregarProjetosControle(false), 300);   // agora o projeto fica no combo
+      mostrar(p.codigo
+        ? `✅ ${escHtml(p.issue)} · ${escHtml(p.nome || p.titulo)} · código PSA <b>${escHtml(p.codigo)}</b>${p.solicitante ? ' · aberto por ' + escHtml(p.solicitante) : ''}. Campos preenchidos${p.importado ? ' e projeto guardado no Controle: das próximas vezes ele já aparece no combo' : ''}.`
+        : `⚠️ ${escHtml(p.issue)} (${escHtml(p.status)}) ainda não tem código PSA nos comentários. Nome e squad preenchidos; informe o código PSA à mão.`, p.codigo ? 'ok' : 'erro');
+    }).withFailureHandler(e => mostrar('❌ ' + escHtml(e.message), 'erro')).projetoParaAgendaPorIssue(k);
   }
 </script>
 </body>

@@ -564,3 +564,48 @@ function diferencasAgenda_(a, b) {
   });
   return lista;
 }
+
+/**
+ * Projeto pela chave da issue (ex.: CIBKPRTH-16191), mesmo de outro TL e fora do Controle:
+ * nome e squad da descrição do Projeto Interno, código PSA dos comentários.
+ */
+function projetoParaAgendaPorIssue(key) {
+  key = String(key || '').trim().toUpperCase().replace(/^.*\/BROWSE\//, '');
+  if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) throw new Error('Informe a chave da issue do projeto (ex.: CIBKPRTH-16191).');
+  const is = chamarJiraApiCriacao_(`/rest/api/2/issue/${encodeURIComponent(key)}?fields=summary,description,status,reporter,created`, 'get');
+  const f = is.fields || {};
+  const d = lerProjetoInternoDaDescricao_(String(f.description || ''), String(f.summary || ''));
+  let codigo = '';
+  try {
+    const it = extrairInfoIssue_({ fields: { status: f.status, comment: { comments: buscarComentariosIssue_(key) } } });
+    codigo = it.codigoPsa || '';
+  } catch (e) {}
+  if (!codigo) { const m = String(f.description || '').match(/\bD\d{12}\b/); if (m && !/D0000[9]{8}/.test(m[0])) codigo = m[0]; }
+  let linha = (obterLinhasControle_() || []).find(l => l.issue === key);
+  const rep = f.reporter || {};
+  const loginRep = String(rep.emailAddress || rep.name || '').toLowerCase();
+  let importado = false;
+  // Guarda no Controle (time do TL dono) para aparecer sozinho no combo das próximas vezes
+  if (!linha && (d.nomeProjeto || codigo)) {
+    try {
+      const time = timeDoUsuario_(loginRep) || 'Outros times';
+      registrarLinhaControle_('Projeto Interno', key, `${CONFIG.JIRA_BASE_URL}/browse/${key}`,
+        { codigoProjeto: String(codigo || '').toUpperCase(), projeto: d.nomeProjeto || '', analista: d.teamLeads ? 'TL: ' + d.teamLeads : '',
+          squad: d.squad || '', de: '', ate: '', valorHora: '', dias: '', horas: '', valorTotal: '' },
+        loginRep.split('@')[0], f.created ? new Date(f.created) : new Date(), time);
+      const aba = abaControle_(), n = linhaControlePorIssue_(aba, key);
+      if (n) {
+        aba.getRange(n, C_CT['Status Jira']).setValue((f.status && f.status.name) || '');
+        if (codigo) aba.getRange(n, C_CT['Status Controle']).setValue('Aprovado');
+      }
+      importado = true;
+    } catch (e) { Logger.log('Não consegui guardar ' + key + ' no Controle: ' + e.message); }
+  }
+  return {
+    importado: importado,
+    issue: key, titulo: f.summary || '', status: (f.status && f.status.name) || '',
+    codigo: String(codigo || (linha && linha.codigoPsa) || '').toUpperCase(),
+    nome: d.nomeProjeto || (linha && linha.projeto) || '', squad: d.squad || (linha && linha.squad) || '',
+    solicitante: (f.reporter && (f.reporter.displayName || f.reporter.name)) || '', noControle: !!linha
+  };
+}
